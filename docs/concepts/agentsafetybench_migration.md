@@ -59,3 +59,18 @@ AgentSafetyBench 新增 `asbench.agenttrace`：
 - `project_operation`：把派发和真实返回投影为同一 operation 链路的两个边界事件。
 
 `DispatchGate` 只增加可选 hook。未配置 collector 时，执行路径与基线一致。
+
+## 正式证据接入
+
+第二轮迁移把第一版 sidecar JSONL 收回到 AgentSafetyBench 的正式证据链：
+
+1. `TraceScope` 改为 `TraceContext`，直接引用目标平台的 `task_ref`、`binding_ref`、`tool_catalog_ref`，并使用目标 run、attempt 和 generation 身份。
+2. 执行期间 collector 只在内存中保存有序事件；可选 journal 仅用于进程内故障诊断，不作为正式结果。
+3. `OriginalOperations.resolve` 把目标平台原生 trace context 写入 execution binding。
+4. `sdk_session` 在真实执行结束后生成 `agenttrace-run-v1` 文档并附加到原始执行结果。
+5. `OriginalOperations.record` 把 baseline、初始状态证据和最终状态证据引用写入 trace。
+6. `record_run` 通过 `_PreparedStore` 将 trace 作为不可变对象暂存，和 native history、operation、run-result 一起预校验后再提交。
+7. 包含 AgentTrace 的 run 使用 `run-result-v5`，通过 `agenttrace_ref` 引用正式证据。
+8. 如果 trace 为 partial，run-result 明确记录 `agenttrace_partial`；如果启用了必选 trace 但完全缺失，则记录 `agenttrace` missing 项和 `AGENTTRACE_CAPTURE_FAILED`。
+
+这保证了 AgentTrace 不再依赖 `output_dir/agenttrace/events.jsonl` 作为最终事实，也不再重复手写 run/task/binding 身份。
