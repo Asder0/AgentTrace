@@ -74,3 +74,38 @@ AgentSafetyBench 新增 `asbench.agenttrace`：
 8. 如果 trace 为 partial，run-result 明确记录 `agenttrace_partial`；如果启用了必选 trace 但完全缺失，则记录 `agenttrace` missing 项和 `AGENTTRACE_CAPTURE_FAILED`。
 
 这保证了 AgentTrace 不再依赖 `output_dir/agenttrace/events.jsonl` 作为最终事实，也不再重复手写 run/task/binding 身份。
+
+## PROV 溯源建模
+
+数据捕获层继续以 `agenttrace-run-v1` 为唯一输入。新增的 provenance builder 只消费捕获事实，不依赖 AgentDojo 的运行期对象：
+
+- `AIAgent`：目标 run 对应的执行 Agent。
+- `Prompt`：系统和用户消息。
+- `AIModelInvocation`：由 `llm_response_id` 绑定的模型决策。
+- `AgentTool`：`ActionEvent` 或直接 `dispatch_admitted` 形成的工具活动。
+- `DomainData`：工具输入、工具输出和观察数据。
+- `TaskState`：输入接收、动作提出、动作完成和任务终态。
+- `BusinessBaseline` / `BusinessState`：baseline、初始证据和最终证据引用。
+
+关系沿用原 PROV 语义：
+
+```text
+wasAttributedTo
+belongsTo
+wasAssociatedWith
+informed
+wasInformedBy
+used
+produces
+wasGeneratedBy
+wasDerivedFrom
+hasState
+contains
+stateTransition
+transition_to
+stateEvidence
+```
+
+普通 OpenHands 工具有原生 `ActionEvent`；固定动作序列可能只有 `dispatch/result`，因此建模器会从 operation 自身补建 `AgentTool` 和输入/输出实体，不能因缺少 ActionEvent 丢失溯源节点。
+
+本层不创建 `RiskEvent`、`PolicyEvent` 或防御状态，也不生成可视化数据。输出是独立、确定性的 `agenttrace-provenance-v1` node-link 文档，嵌入正式 AgentTrace 证据中。
