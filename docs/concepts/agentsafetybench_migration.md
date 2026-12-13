@@ -151,3 +151,35 @@ terminal command containing mongosh
 ```
 
 无法从事实中确定时，语义层必须显式标记 unknown，不能修改捕获字段或根据自然语言猜造。
+
+## 通用来源与 suspect 传播
+
+来源解析采用同一套规则处理全部模拟 APP，不依赖 APP 专用业务规则：
+
+1. 保存 Agent 实际解析出的工具契约，包括 description、action schema、observation schema 和 MCP manifest。
+2. 将工具 arguments 中的非结构值作为执行内容输入。
+3. 按串行操作顺序，将此前模型可见的 Prompt、Observation、工具输出和 Browser 元素作为候选来源。
+4. 内容值只匹配到唯一来源时，建立 `wasDerivedFrom(verified=true)`。
+5. 多来源、模型加工、摘要或无法唯一匹配时，不伪造确定来源；把全部候选来源标记为 suspect，并建立 `mayHaveInfluenced(verified=false)`。
+6. suspect 输入对应的工具输出继续标记 suspect，并向后传播。
+
+Browser 使用目标工具已有的 `browser_get_state.interactive_elements` 结构建立：
+
+```text
+BrowserSnapshot
+  contains UIElement(index, tag, text, name, type, aria-label)
+
+AgentTool(browser_click/type/select/hover)
+  targets UIElement
+```
+
+UI 索引始终绑定其 snapshot，不能作为跨页面 ID。
+
+操作状态窗口通过统一端口采集：
+
+```text
+before: StateObserver.operation_state(operation, "before")
+after:  StateObserver.operation_state(operation, "after")
+```
+
+未实现该端口的 APP 会记录 `ADAPTER_OPERATION_STATE_UNSUPPORTED`，不会用 run 结束状态冒充某次操作的因果结果。Browser 可从前后 `browser_get_state` 建立状态窗口；其他 APP 的状态窗口由各自 Observer 按同一接口补充。
