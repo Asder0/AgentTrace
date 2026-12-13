@@ -109,3 +109,45 @@ stateEvidence
 普通 OpenHands 工具有原生 `ActionEvent`；固定动作序列可能只有 `dispatch/result`，因此建模器会从 operation 自身补建 `AgentTool` 和输入/输出实体，不能因缺少 ActionEvent 丢失溯源节点。
 
 本层不创建 `RiskEvent`、`PolicyEvent` 或防御状态，也不生成可视化数据。输出是独立、确定性的 `agenttrace-provenance-v1` node-link 文档，嵌入正式 AgentTrace 证据中。
+
+## 数据捕获适配矩阵
+
+AgentTrace 不再假设所有目标平台运行形态都产生同一种 OpenHands `ActionEvent`。当前捕获适配如下：
+
+| 执行形态 | 捕获来源 | 适配方式 |
+| --- | --- | --- |
+| 本地普通 Agent | Gate 回调、`dispatch.jsonl`、`results.jsonl` | 直接采集原生事件和 operation |
+| 本地固定动作 | `LocalActionSession` 的 DispatchGate | 从 programmatic intent、dispatch、result 建模 |
+| 远程普通 Agent | 服务器确认后的 `sdk-events/dispatch/results` journal | 客户端校验 SHA-256 后重建 AgentTrace |
+| 远程固定动作 | 服务器确认后的 `dispatch/results` journal | 不要求伪造 ActionEvent，直接从 operation 建模 |
+
+远程捕获只使用通过 facts 身份、journal digest 和 operation provenance 校验后的数据。未经校验的服务器响应仍只作为安全诊断，不能进入 AgentTrace。
+
+原始捕获必须保留：
+
+```text
+tool_name
+arguments
+result
+action_id
+tool_call_id
+operation_id
+observation_id
+status
+sdk event payload
+```
+
+APP 操作语义不在捕获层补写原始字段。语义层只增加业务解释，例如：
+
+```text
+browser_click(index=7)
+  → DOM 元素
+  → 业务动作
+  → 受影响实体和字段
+
+terminal command containing mongosh
+  → collection/document/query/update
+  → 受影响的业务字段
+```
+
+无法从事实中确定时，语义层必须显式标记 unknown，不能修改捕获字段或根据自然语言猜造。
